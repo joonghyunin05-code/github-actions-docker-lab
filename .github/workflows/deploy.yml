@@ -1,0 +1,75 @@
+
+name: Docker Build and Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-lab-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+
+    name: Build and Deploy Docker Container
+
+    runs-on: [self-hosted, linux, x64, docker-lab]
+
+    timeout-minutes: 10
+
+    steps:
+
+      - name: Checkout Source Code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check Docker Environment
+        run: |
+          hostname
+          whoami
+          docker --version
+          docker info
+
+      - name: Build Docker Image
+        run: |
+          docker build -t actions-web:v1 .
+
+      - name: Remove Existing Container
+        run: |
+          if docker container inspect actions-web > /dev/null 2>&1; then
+            docker rm -f actions-web
+          fi
+
+      - name: Deploy Docker Container
+        run: |
+          docker run -d \
+            --name actions-web \
+            -p 10.10.10.40:8090:80 \
+            --restart unless-stopped \
+            actions-web:v1
+
+      - name: Check Container Status
+        run: |
+          docker ps --filter name=actions-web
+          docker images actions-web
+
+      - name: Web Service Test
+        run: |
+          curl --fail \
+            --retry 5 \
+            --retry-connrefused \
+            --retry-delay 2 \
+            http://10.10.10.40:8090
+
+      - name: Deployment Result
+        run: |
+          echo "Docker deployment completed successfully."
+
